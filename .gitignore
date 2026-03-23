@@ -1,0 +1,23 @@
+# Runtime data
+ha-monitor/var/
+
+# Archives
+*.zip
+*.tar.gz
+
+# Logs
+*.log
+
+# Environment / secrets
+.env
+.env.*
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
