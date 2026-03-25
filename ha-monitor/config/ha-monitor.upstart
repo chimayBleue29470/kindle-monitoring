@@ -1,17 +1,18 @@
 description "HA Monitor - Kindle e-ink Dashboard"
 
-# Start after Kindle framework is ready
-start on started lab126
+# No auto-start on boot: the daemon is started manually via KUAL
+# ("Start Monitor") after the Kindle has fully initialised. This avoids
+# race conditions with powerd and WiFi during the boot sequence.
+#
+# stop on stopping lab126 ensures a clean shutdown when the framework
+# goes down (e.g. reboot, firmware update).
 stop on stopping lab126
 
-# Upstart children survive deep suspend: they are frozen by the kernel
-# and thawed on resume, so the daemon continues exactly where it left off
-# (including any pending sleep calls). A wrapper loop is therefore not
-# needed. respawn remains as a safety net in case the daemon exits
-# unexpectedly (e.g. uncaught error). Direct exec is used so upstart
-# tracks the exact PID of ha-monitor.sh rather than a wrapper shell.
+# respawn is a safety net for unexpected crashes only. The limit is
+# intentionally conservative: 5 restarts in 5 minutes. If the daemon
+# keeps crashing, upstart stops trying and the user can investigate.
 respawn
-respawn limit 50 60
+respawn limit 5 300
 
 env LANG=en_US.UTF-8
 
