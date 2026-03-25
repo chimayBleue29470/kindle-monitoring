@@ -1,0 +1,20 @@
+description "HA Monitor - Kindle e-ink Dashboard"
+
+# Start after Kindle framework is ready
+start on started lab126
+stop on stopping lab126
+
+# Upstart children survive deep suspend: they are frozen by the kernel
+# and thawed on resume, so the daemon continues exactly where it left off
+# (including any pending sleep calls). A wrapper loop is therefore not
+# needed. respawn remains as a safety net in case the daemon exits
+# unexpectedly (e.g. uncaught error). Direct exec is used so upstart
+# tracks the exact PID of ha-monitor.sh rather than a wrapper shell.
+respawn
+respawn limit 50 60
+
+env LANG=en_US.UTF-8
+
+script
+    sh /mnt/us/extensions/ha-monitor/bin/ha-monitor.sh
+end script
