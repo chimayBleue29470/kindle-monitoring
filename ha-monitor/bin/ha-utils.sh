@@ -227,6 +227,11 @@ suspend_and_wake() {
     wifi_disable
     sleep 3
 
+    # Re-hide overlays: wifi_disable triggers the system airplane mode icon
+    # which may reload the status bar blanket module. Calling disable_overlays
+    # again ensures the e-ink freezes on a clean dashboard image.
+    disable_overlays
+
     # Stop powerd to release its PM notifiers
     stop powerd 2>/dev/null
     sleep 2
