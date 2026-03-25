@@ -1,5 +1,6 @@
 # Runtime data
-ha-monitor/var/
+ha-monitor/var/*
+!ha-monitor/var/.gitkeep
 
 # Archives
 *.zip
@@ -11,6 +12,7 @@ ha-monitor/var/
 # Environment / secrets
 .env
 .env.*
+ha-monitor/config/ha-monitor.conf
 
 # macOS
 .DS_Store
