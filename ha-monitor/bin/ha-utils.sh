@@ -201,15 +201,13 @@ display_text() {
 # Suspend the device for _minutes using direct kernel suspend-to-RAM.
 #
 # Mechanism:
-#   1. WiFi off + sleep 3s — wireless driver blocks suspend with EBUSY;
-#      the driver needs a few seconds to fully release its PM locks after
-#      the disable command is sent
-#   2. stop powerd + sleep 2s — releases powerd's PM notifiers
-#   3. Set /sys/class/rtc/rtc0/wakealarm (absolute epoch)
-#   4. echo mem > /sys/power/state — write() blocks in the kernel until RTC
-#      fires; process is kernel-frozen (not SIGSTOP'd) and resumes
-#      automatically without any manual interaction
-#   5. start powerd + sleep 2s — restore power management before next cycle
+#   1. WiFi off + sleep 3s — the wireless driver blocks suspend with EBUSY;
+#      it needs a few seconds to fully release its PM locks after the disable
+#      command is sent. powerd stays running throughout (manages button wake).
+#   2. Set /sys/class/rtc/rtc0/wakealarm (absolute epoch)
+#   3. echo mem > /sys/power/state — write() blocks in the kernel until the
+#      RTC fires or the user presses the button; the process is kernel-frozen
+#      (not SIGSTOP'd) and resumes automatically without manual interaction
 #
 # Args: $1 = interval in minutes
 suspend_and_wake() {
@@ -225,16 +223,12 @@ suspend_and_wake() {
     # Sending the disable command is not enough — the driver needs a few
     # seconds to complete shutdown, otherwise echo mem returns EBUSY.
     wifi_disable
-    sleep 3
+    sleep 5
 
     # Re-hide overlays: wifi_disable triggers the system airplane mode icon
     # which may reload the status bar blanket module. Calling disable_overlays
     # again ensures the e-ink freezes on a clean dashboard image.
     disable_overlays
-
-    # Stop powerd to release its PM notifiers
-    stop powerd 2>/dev/null
-    sleep 2
 
     # Program RTC wakeup alarm (absolute epoch)
     _waketime=$(( $(date +%s) + _seconds ))
@@ -245,17 +239,25 @@ suspend_and_wake() {
         log_msg "WARN" "RTC alarm write failed, device may not wake automatically"
     fi
 
-    # Suspend to RAM — write() blocks until RTC fires or manual wake.
-    # Kernel freeze (not SIGSTOP): process resumes exactly where it left off.
+    # Suspend to RAM — write() blocks until RTC fires or button press.
+    # Retry up to 3 times with 5s delay to handle transient EBUSY from
+    # periodic Kindle system tasks (OTA check, cloud sync).
     sync
-    if ! echo mem > /sys/power/state 2>/dev/null; then
-        log_msg "WARN" "Suspend failed, falling back to timed sleep"
+    _attempt=0
+    _suspended=0
+    while [ "$_attempt" -lt 3 ] && [ "$_suspended" -eq 0 ]; do
+        _attempt=$(( _attempt + 1 ))
+        if echo mem > /sys/power/state 2>/dev/null; then
+            _suspended=1
+        else
+            log_msg "WARN" "Suspend attempt ${_attempt}/3 failed (EBUSY), retrying in 5s"
+            sleep 5
+        fi
+    done
+    if [ "$_suspended" -eq 0 ]; then
+        log_msg "WARN" "Suspend failed after 3 attempts, falling back to timed sleep"
         sleep "$_seconds"
     fi
-
-    # Resumed: restart powerd and give it time to initialise before next cycle
-    start powerd 2>/dev/null
-    sleep 2
 
     log_msg "DEBUG" "Woke up from suspend (state: $current_state)"
 
@@ -398,8 +400,6 @@ cleanup() {
     log_msg "INFO" "Shutting down"
     restore_screensaver
     restore_overlays
-    # Ensure powerd is running — it may have been stopped during a suspend cycle
-    start powerd 2>/dev/null
     if [ "${KEEP_WIFI:-0}" -ne 1 ]; then
         wifi_disable
     fi

@@ -27,7 +27,7 @@ State, intervals, and grace period are all configurable.
 
 ### Key Features
 
-- **Direct kernel suspend-to-RAM** -- Disables WiFi and stops powerd to release PM notifiers, then writes to `/sys/power/state`; the kernel freezes the process until the RTC alarm fires, waking the device fully autonomously — no manual interaction required
+- **Direct kernel suspend-to-RAM** -- Disables WiFi (the wireless driver blocks suspend with `EBUSY` if active), then writes to `/sys/power/state`; the kernel freezes the process until the RTC alarm fires, waking the device fully autonomously — no manual interaction required
 - **WiFi management** -- WiFi enabled only during API calls and image downloads, then immediately disabled
 - **Battery optimization** -- Intervals triple below 10% battery, 6x below 5%; image downloads skip entirely below 10%
 - **Upstart service** -- Auto-restarts after suspend/reboot via Kindle's upstart init system
@@ -67,7 +67,7 @@ State, intervals, and grace period are all configurable.
    sh /mnt/us/extensions/ha-monitor/bin/install.sh
    ```
 
-6. Open KUAL on your Kindle and select **HA Monitor > Start Monitor**
+6. Open KUAL on your Kindle and select **HA Monitor+ > Start**
 
 ## Configuration
 
@@ -85,15 +85,16 @@ IMAGE_URL="http://192.168.1.100:5000"    # Lovelace Kindle Screensaver URL
 
 ## KUAL Menu
 
-The extension registers three menu entries in KUAL:
+The extension registers two menu entries under **HA Monitor+** in KUAL:
 
 | Menu Entry | Script | Description |
 |------------|--------|-------------|
-| **Start Monitor** | `bin/start.sh` | Validates config, starts the daemon |
-| **Stop Monitor** | `bin/stop.sh` | Sends SIGTERM, restores WiFi/overlays |
-| **Show Status** | `bin/status.sh --screen` | Displays state, battery, and last update on e-ink |
+| **Start** | `bin/start.sh` | Validates config, installs upstart service, starts the daemon |
+| **Stop** | `bin/stop.sh` | Sends SIGTERM, restores WiFi/overlays |
 
 These are defined in `config.xml` (extension metadata) and `menu.json` (menu structure).
+
+> **Note:** The daemon is started manually via KUAL after each reboot. Once running, it operates fully autonomously — the upstart service only respawns it if it crashes unexpectedly.
 
 ## Architecture
 
@@ -104,14 +105,14 @@ The extension is a set of POSIX shell scripts designed for the Kindle's constrai
 3. If present, download dashboard PNG from Lovelace Kindle Screensaver
 4. Display image on e-ink screen (`eips`)
 5. Disable WiFi
-6. Disable WiFi, stop powerd, set RTC wakealarm, enter deep sleep via `/sys/power/state` (write blocks in kernel until RTC fires)
-7. Resume on RTC alarm, repeat
+6. Set RTC wakealarm, enter deep sleep via `/sys/power/state` (write blocks in kernel until RTC fires)
+7. Resume on RTC alarm or button press, repeat
 
-Power management uses direct kernel suspend-to-RAM via `/sys/power/state`. Before suspending, WiFi is disabled (the wireless driver blocks suspend with `EBUSY` if active) and powerd is stopped (to release its PM notifiers). The RTC wakeup alarm is written to `/sys/class/rtc/rtc0/wakealarm` as an absolute epoch, then `echo mem > /sys/power/state` is issued. This write() call blocks in the kernel — the process is kernel-frozen, not SIGSTOP'd — and returns automatically when the RTC fires. No manual interaction is required. After resume, powerd is restarted and display state is restored.
+Power management uses direct kernel suspend-to-RAM via `/sys/power/state`. Before suspending, WiFi is disabled and the driver is given 5 seconds to fully release its PM locks (the wireless driver blocks suspend with `EBUSY` if still active). The RTC wakeup alarm is written to `/sys/class/rtc/rtc0/wakealarm` as an absolute epoch, then `echo mem > /sys/power/state` is issued. This write() call blocks in the kernel — the process is kernel-frozen, not SIGSTOP'd — and returns automatically when the RTC fires or the user presses the power button. No manual interaction is required.
 
 System overlays (clock, battery indicator) are hidden by unloading the `screen_saver` and `status_bar` blanket modules before suspend. The e-ink display is bistable and holds the dashboard image during the sleep period without power.
 
-An upstart service (`/etc/upstart/ha-monitor.conf`) runs the daemon directly via `exec`. Upstart children survive deep suspend -- they are frozen by the kernel and thawed on resume -- so a wrapper loop is not needed. `respawn` is configured as a safety net in case the daemon exits unexpectedly. Install with `sh install.sh` (requires `mount -o rw,remount /` first).
+The upstart service (`/etc/upstart/ha-monitor.conf`) is installed by `install.sh` (requires `mount -o rw,remount /`). It does **not** auto-start on boot — the daemon is launched manually via KUAL. The `respawn` directive acts as a safety net if the daemon crashes unexpectedly.
 
 ## Project Structure
 
