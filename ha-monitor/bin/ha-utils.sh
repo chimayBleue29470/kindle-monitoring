@@ -167,8 +167,10 @@ wifi_wait_connected() {
 
 # --- Display ---
 
-# Track partial refresh count for full refresh scheduling
-_refresh_count=0
+# Track partial refresh count for full refresh scheduling.
+# Initialised to FULL_REFRESH_INTERVAL-1 so the first display after daemon
+# start always triggers a full refresh, clearing any Kindle UI ghosting.
+_refresh_count=$(( ${FULL_REFRESH_INTERVAL:-6} - 1 ))
 
 display_image() {
     _image="$1"
@@ -229,6 +231,13 @@ suspend_and_wake() {
     # which may reload the status bar blanket module. Calling disable_overlays
     # again ensures the e-ink freezes on a clean dashboard image.
     disable_overlays
+
+    # Re-display the dashboard to ensure a clean image is frozen on the e-ink.
+    # During the wifi_disable + sleep 5 window, the Kindle screensaver may draw
+    # over our dashboard. Refreshing here guarantees the last e-ink write is ours.
+    if [ -f "$DASHBOARD_FILE" ]; then
+        eips -g "$DASHBOARD_FILE" 2>/dev/null
+    fi
 
     # Program RTC wakeup alarm (absolute epoch)
     _waketime=$(( $(date +%s) + _seconds ))
