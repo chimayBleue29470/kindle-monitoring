@@ -1,0 +1,21 @@
+description "HA Monitor - Kindle e-ink Dashboard"
+
+# No auto-start on boot: the daemon is started manually via KUAL
+# ("Start Monitor") after the Kindle has fully initialised. This avoids
+# race conditions with powerd and WiFi during the boot sequence.
+#
+# stop on stopping lab126 ensures a clean shutdown when the framework
+# goes down (e.g. reboot, firmware update).
+stop on stopping lab126
+
+# respawn is a safety net for unexpected crashes only. The limit is
+# intentionally conservative: 5 restarts in 5 minutes. If the daemon
+# keeps crashing, upstart stops trying and the user can investigate.
+respawn
+respawn limit 5 300
+
+env LANG=en_US.UTF-8
+
+script
+    sh /mnt/us/extensions/ha-monitor/bin/ha-monitor.sh
+end script

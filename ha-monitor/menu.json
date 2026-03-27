@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "name": "HA Monitor",
+      "priority": 0,
+      "items": [
+        {
+          "name": "Start",
+          "priority": 0,
+          "exitmenu": true,
+          "action": "./bin/start.sh",
+          "status": "Starting..."
+        },
+        {
+          "name": "Stop",
+          "priority": 1,
+          "exitmenu": true,
+          "action": "./bin/stop.sh",
+          "status": "Stopping..."
+        }
+      ]
+    }
+  ]
+}
